@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R alapok 1 – Beolvasás és adatkezelés</title><style>
+:root{--acc:#2f5d8a;--bg:#fff;--fg:#1d2329;--mut:#66707a;--code:#f5f7f9;--line:#e3e7eb}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:12px}
+body{margin:0;font:15px/1.55 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--fg);background:var(--bg)}
+.wrap{display:flex;max-width:1180px;margin:0 auto}
+nav{position:sticky;top:0;align-self:flex-start;width:250px;flex:none;height:100vh;overflow:auto;padding:28px 18px 28px 22px;border-right:1px solid var(--line);font-size:13.5px}
+nav b{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}
+nav a{display:block;color:var(--fg);text-decoration:none;padding:3px 0}
+nav a:hover{color:var(--acc)}
+main{flex:1;min-width:0;padding:28px 40px 80px;max-width:900px}
+h1{font-size:25px;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 22px}
+h2{font-size:19px;margin:38px 0 4px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:15px;margin:18px 0 4px}
+.kw{font-size:12.5px;color:var(--mut);margin:0 0 10px}
+p{margin:8px 0}
+code{font-family:"JetBrains Mono",Consolas,"Courier New",monospace;font-size:13px}
+p code,li code,td code{background:var(--code);padding:1px 4px;border-radius:3px}
+.cb{position:relative;margin:10px 0 14px}
+pre{background:var(--code);border-left:3px solid var(--acc);padding:12px 14px;margin:0;overflow-x:auto;line-height:1.45}
+.cp{position:absolute;top:6px;right:6px;font-size:11.5px;border:1px solid var(--line);background:#fff;color:var(--mut);border-radius:4px;padding:2px 7px;cursor:pointer;opacity:.75}
+.cp:hover{opacity:1;color:var(--acc)}
+.c{color:#6b7480;font-style:italic}
+.s{color:#2c7a3f}
+.note{background:#fff8e6;border-left:3px solid #d9a400;padding:8px 12px;margin:10px 0;font-size:14px}
+.rule{background:#eef4fa;border-left:3px solid var(--acc);padding:8px 12px;margin:10px 0;font-size:14px}
+table{border-collapse:collapse;font-size:13.5px;margin:8px 0}
+td,th{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+.duo{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.duo div{font-size:13px}
+.duo .cap{font-weight:600;margin-bottom:2px}
+footer{margin-top:50px;color:var(--mut);font-size:12.5px}
+@media (max-width:900px){.wrap{display:block}nav{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px}}
+@media print{nav,.cp{display:none}main{max-width:none}}
+</style></head>
+<body><div class="wrap"><nav><b>Tartalom</b><a href="#csomagok">1. Csomagok: telepítés és betöltés</a><a href="#setwd">2. Munkakönyvtár (setwd)</a><a href="#beolvasas">3. Beolvasás: Excel, CSV, RDS</a><a href="#ranezes">4. Első ránézés</a><a href="#oszlopok">5. Oszlopok: kiválasztás, átnevezés, törlés, új oszlop</a><a href="#tipusok">6. Típusok átalakítása</a><a href="#sorok">7. Sorok: szűrés, törlés, rendezés, javítás</a><a href="#merge">8. Táblák összekapcsolása (merge)</a><a href="#hianyzo">9. Hiányzó adatok (NA) és interpoláció</a><a href="#long-wide">10. Hosszú (long) és széles (wide / „short”) formátum</a><a href="#modell">11. Modell input: lm, faktorok, késleltetés, panel, idősor</a><a href="#mentes">12. Mentés</a><a href="#hibak">13. Gyakori hibaüzenetek</a></nav>
+<main><h1>R alapok 1 – Beolvasás és adatkezelés</h1><p class="sub">Munkakönyvtár, beolvasás, sorok és oszlopok, NA és interpoláció, long/wide, modell input. Sima RStudio, ciklus és saját függvény nélkül. Példaadat: <code>adat</code> = ország × év panel (<code>orszag, ev, gdp, nepesseg, beruhazas, munkanelk</code>).</p>
+<section id="csomagok"><h2>1. Csomagok: telepítés és betöltés</h2><p class="kw">Kulcsszavak: install.packages, library, csomag, package, masked</p><p>Az <code>install.packages()</code> egyszer kell gépenként (letölti a csomagot), a <code>library()</code> viszont minden R-indítás után (betölti). Ehhez a fájlhoz ennyi kell:</p><div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># EGYSZER (gépenként) - utána ki lehet kommentelni</span>
+install.packages(<span class="s">&quot;readxl&quot;</span>)
+install.packages(<span class="s">&quot;writexl&quot;</span>)
+install.packages(<span class="s">&quot;tidyr&quot;</span>)
+install.packages(<span class="s">&quot;dplyr&quot;</span>)
+install.packages(<span class="s">&quot;zoo&quot;</span>)
+install.packages(<span class="s">&quot;plm&quot;</span>)
+
+<span class="c"># MINDEN indításkor, a szkript elején</span>
+library(readxl)   <span class="c"># read_excel(): Excel beolvasás</span>
+library(writexl)  <span class="c"># write_xlsx(): Excel mentés</span>
+library(tidyr)    <span class="c"># pivot_longer(), pivot_wider(): széles &lt;-&gt; hosszú</span>
+library(dplyr)    <span class="c"># group_by(), mutate(), lag(): csoportonkénti műveletek</span>
+library(zoo)      <span class="c"># na.approx(), na.locf(): interpoláció</span></code></pre></div><div class="note">A <code>dplyr</code> betöltésekor kiírt „masked” üzenet normális: azonos nevű függvények takarják egymást. A <code>lag()</code> ilyen, ezért mindig <code>dplyr::lag()</code>-ként írd (lásd 11. pont).</div></section><section id="setwd"><h2>2. Munkakönyvtár (setwd)</h2><p class="kw">Kulcsszavak: setwd, getwd, working directory, elérési út, útvonal, mappa, list.files, Projekt</p><p>Az R a fájlneveket a munkakönyvtárhoz képest keresi. Ide tedd az adatfájlt.</p><div class="cb"><button class="cp">másolás</button><pre><code>getwd()                                  <span class="c"># hol vagyok most?</span>
+setwd(<span class="s">&quot;C:/Users/Nev/Documents/oko&quot;</span>)      <span class="c"># Windowson is / jel kell (vagy \\), NEM sima \</span>
+list.files()                             <span class="c"># látja-e az R a fájlt? (pontos név + kiterjesztés)</span></code></pre></div><p>RStudióban kattintva: <b>Session → Set Working Directory → Choose Directory</b> (Ctrl+Shift+H). A konzolba kiírt <code>setwd(...)</code> sort másold be a szkript elejére. Kényelmesebb: <b>File → New Project</b> a mappában, ekkor a projekt megnyitásakor magától ott lesz a munkakönyvtár.</p></section><section id="beolvasas"><h2>3. Beolvasás: Excel, CSV, RDS</h2><p class="kw">Kulcsszavak: read_excel, read.csv, read.csv2, sheet, munkalap, skip, range, na, tizedesvessző, pontosvessző, ékezet, encoding, UTF-8, readRDS, file.choose</p><div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># Excel (.xlsx, .xls)</span>
+adat &lt;- read_excel(<span class="s">&quot;adat.xlsx&quot;</span>)                         <span class="c"># első munkalap</span>
+adat &lt;- read_excel(<span class="s">&quot;adat.xlsx&quot;</span>, sheet = <span class="s">&quot;2023&quot;</span>)         <span class="c"># munkalap neve vagy sorszáma</span>
+adat &lt;- read_excel(<span class="s">&quot;adat.xlsx&quot;</span>, skip = 2)               <span class="c"># első 2 sor (cím, megjegyzés) átugrása</span>
+adat &lt;- read_excel(<span class="s">&quot;adat.xlsx&quot;</span>, range = <span class="s">&quot;A3:F50&quot;</span>)       <span class="c"># csak egy cellatartomány</span>
+adat &lt;- read_excel(<span class="s">&quot;adat.xlsx&quot;</span>, na = c(<span class="s">&quot;&quot;</span>, <span class="s">&quot;..&quot;</span>, <span class="s">&quot;-&quot;</span>))  <span class="c"># ezek is NA legyenek (KSH: &quot;..&quot;)</span>
+
+<span class="c"># CSV - alap R, nem kell csomag</span>
+adat &lt;- read.csv(<span class="s">&quot;adat.csv&quot;</span>)                            <span class="c"># vessző elválaszt, tizedespont (angol)</span>
+adat &lt;- read.csv2(<span class="s">&quot;adat.csv&quot;</span>)                           <span class="c"># pontosvessző + tizedesvessző (magyar Excel)</span>
+adat &lt;- read.csv(<span class="s">&quot;adat.csv&quot;</span>, sep = <span class="s">&quot;;&quot;</span>, dec = <span class="s">&quot;.&quot;</span>)      <span class="c"># vegyes eset: kézzel megadva</span>
+adat &lt;- read.csv(<span class="s">&quot;adat.csv&quot;</span>, fileEncoding = <span class="s">&quot;UTF-8&quot;</span>)    <span class="c"># elromlott ékezetek esetén (vagy &quot;latin2&quot;)</span>
+adat &lt;- read.csv(<span class="s">&quot;adat.csv&quot;</span>, check.names = FALSE)       <span class="c"># &quot;2019&quot; oszlopnév ne legyen &quot;X2019&quot;</span>
+
+<span class="c"># R saját formátuma (típusokat is megőrzi)</span>
+adat &lt;- readRDS(<span class="s">&quot;adat.rds&quot;</span>)
+
+<span class="c"># tallózó ablak, ha nem tudod az útvonalat</span>
+adat &lt;- read_excel(file.choose())</code></pre></div><div class="note">A <code>read_excel</code> ún. tibble-t ad. Ez ugyanúgy használható, csak az <code>adat[, "gdp"]</code> nem vektort, hanem egyoszlopos táblát ad vissza. Vektorhoz: <code>adat$gdp</code> vagy <code>adat[["gdp"]]</code>. Ha egy régebbi függvény panaszkodik: <code>adat &lt;- as.data.frame(adat)</code>.</div></section><section id="ranezes"><h2>4. Első ránézés</h2><p class="kw">Kulcsszavak: str, head, tail, dim, names, summary, View, típus, num, chr</p><div class="cb"><button class="cp">másolás</button><pre><code>str(adat)                <span class="c"># oszlopok típusa: num = szám, chr = szöveg, Factor, Date</span>
+head(adat); tail(adat)   <span class="c"># első / utolsó 6 sor</span>
+dim(adat)                <span class="c"># sorok és oszlopok száma</span>
+names(adat)              <span class="c"># oszlopnevek</span>
+summary(adat)            <span class="c"># min, kvartilisek, átlag, max + NA-k száma</span>
+View(adat)               <span class="c"># táblázatnézet RStudióban</span></code></pre></div><p>Ha egy számoszlop <code>chr</code> típusú, valahol szöveg van benne ("..", tizedesvessző, ezres szóköz). A javítás a 6. pontban van.</p></section><section id="oszlopok"><h2>5. Oszlopok: kiválasztás, átnevezés, törlés, új oszlop</h2><p class="kw">Kulcsszavak: oszlop, változó, column, rename, átnevezés, names, törlés, NULL, új változó, ifelse, dummy, cut, log, egy főre jutó</p><div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># átnevezés</span>
+names(adat)[names(adat) == <span class="s">&quot;GDP (millió EUR)&quot;</span>] &lt;- <span class="s">&quot;gdp&quot;</span>   <span class="c"># egy oszlop</span>
+names(adat) &lt;- tolower(names(adat))                       <span class="c"># mind kisbetűs</span>
+
+<span class="c"># kiválasztás</span>
+adat$gdp                                     <span class="c"># egy oszlop vektorként</span>
+adat[[<span class="s">&quot;gdp&quot;</span>]]                                <span class="c"># ugyanez (szóközös/ékezetes névnél is működik)</span>
+adat2 &lt;- adat[, c(<span class="s">&quot;orszag&quot;</span>, <span class="s">&quot;ev&quot;</span>, <span class="s">&quot;gdp&quot;</span>)]    <span class="c"># csak ezek az oszlopok</span>
+
+<span class="c"># törlés</span>
+adat$megjegyzes &lt;- NULL                                   <span class="c"># egy oszlop</span>
+adat &lt;- adat[, !(names(adat) %in% c(<span class="s">&quot;kod&quot;</span>, <span class="s">&quot;forras&quot;</span>))]    <span class="c"># több, név szerint</span>
+adat &lt;- adat[, -c(7, 8)]                                  <span class="c"># több, oszlopszám szerint</span>
+
+<span class="c"># új oszlop</span>
+adat$gdp_fo  &lt;- adat$gdp / adat$nepesseg * 1e6            <span class="c"># EUR/fő, ha a gdp millió EUR-ban van</span>
+adat$log_gdp &lt;- log(adat$gdp)                             <span class="c"># csak pozitív értékre!</span>
+adat$valsag  &lt;- ifelse(adat$ev %in% c(2009, 2020), 1, 0)  <span class="c"># dummy</span>
+adat$meret   &lt;- cut(adat$nepesseg, breaks = c(0, 5e6, 20e6, Inf),
+                    labels = c(<span class="s">&quot;kicsi&quot;</span>, <span class="s">&quot;közepes&quot;</span>, <span class="s">&quot;nagy&quot;</span>))  <span class="c"># mennyiségiből kategória</span></code></pre></div><p>Az összes oszlop egyszerre is átnevezhető: <code>names(adat) &lt;- c("orszag", "ev", "gdp")</code> (pontosan annyi név kell, ahány oszlop van, sorrendben).</p></section><section id="tipusok"><h2>6. Típusok átalakítása</h2><p class="kw">Kulcsszavak: as.numeric, as.factor, factor, relevel, referenciakategória, as.Date, dátum, gsub, tizedesvessző, NAs introduced by coercion</p><div class="cb"><button class="cp">másolás</button><pre><code>adat$ev     &lt;- as.numeric(adat$ev)                    <span class="c"># szövegből szám</span>
+adat$gdp    &lt;- as.numeric(gsub(<span class="s">&quot;,&quot;</span>, <span class="s">&quot;.&quot;</span>, adat$gdp))   <span class="c"># &quot;1234,5&quot; -&gt; 1234.5</span>
+adat$gdp    &lt;- as.numeric(gsub(<span class="s">&quot; &quot;</span>, <span class="s">&quot;&quot;</span>, adat$gdp))    <span class="c"># &quot;1 234&quot; -&gt; 1234 (ezres szóköz)</span>
+adat$orszag &lt;- as.factor(adat$orszag)                 <span class="c"># kategória -&gt; faktor (lm-ben dummyk lesznek)</span>
+adat$orszag &lt;- relevel(adat$orszag, ref = <span class="s">&quot;HU&quot;</span>)       <span class="c"># referenciakategória (ez marad ki a dummyk közül)</span>
+adat$datum  &lt;- as.Date(adat$datum, format = <span class="s">&quot;%Y.%m.%d&quot;</span>)   <span class="c"># &quot;2024.03.15&quot; -&gt; dátum</span>
+adat$ev2    &lt;- as.numeric(format(adat$datum, <span class="s">&quot;%Y&quot;</span>))       <span class="c"># dátumból év</span></code></pre></div><p>A <i>NAs introduced by coercion</i> figyelmeztetés azt jelenti, hogy néhány cella nem alakítható számmá; ezek NA-k lettek. Nézd meg, melyek voltak: <code>adat$gdp[is.na(as.numeric(adat$gdp))]</code> (még az átalakítás előtt).</p></section><section id="sorok"><h2>7. Sorok: szűrés, törlés, rendezés, javítás</h2><p class="kw">Kulcsszavak: sor, row, szűrés, filter, subset, feltétel, %in%, törlés, duplikátum, duplicated, order, rendezés, rbind, egymás alá, összesen sor</p><div class="cb"><button class="cp">másolás</button><pre><code>adat2 &lt;- adat[adat$ev &gt;= 2015, ]                         <span class="c"># [sorok, oszlopok]: üres oszlop-rész = mind</span>
+adat2 &lt;- adat[adat$ev &gt;= 2015 &amp; adat$orszag == <span class="s">&quot;HU&quot;</span>, ]   <span class="c"># &amp; = és, | = vagy, != nem egyenlő</span>
+adat2 &lt;- adat[adat$orszag %in% c(<span class="s">&quot;HU&quot;</span>, <span class="s">&quot;CZ&quot;</span>, <span class="s">&quot;PL&quot;</span>), ]    <span class="c"># több érték bármelyike</span>
+adat2 &lt;- subset(adat, ev &gt;= 2015 &amp; orszag != <span class="s">&quot;RO&quot;</span>)       <span class="c"># ugyanez $ nélkül</span>
+
+adat &lt;- adat[-c(1, 2), ]                       <span class="c"># törlés sorszám szerint (pl. fejlécmaradék)</span>
+adat &lt;- adat[adat$orszag != <span class="s">&quot;EU27&quot;</span>, ]          <span class="c"># törlés feltétellel (összesen-sorokat mindig!)</span>
+adat &lt;- adat[!duplicated(adat), ]              <span class="c"># teljesen ismétlődő sorok törlése</span>
+adat &lt;- adat[order(adat$orszag, adat$ev), ]    <span class="c"># rendezés (csökkenő: -adat$ev)</span>
+
+adat$gdp[adat$orszag == <span class="s">&quot;HU&quot;</span> &amp; adat$ev == 2020] &lt;- 137000   <span class="c"># egy cella javítása</span>
+adat$orszag[adat$orszag == <span class="s">&quot;Hungary&quot;</span>] &lt;- <span class="s">&quot;HU&quot;</span>               <span class="c"># kód átírása (faktornál előbb as.character!)</span>
+
+adat &lt;- rbind(adat_regi, adat_uj)              <span class="c"># két tábla egymás alá (azonos oszlopnevek)</span>
+rownames(adat) &lt;- NULL                         <span class="c"># sorszámok újraszámozása</span></code></pre></div><div class="note">Ha a feltételben szereplő oszlopban NA van, a <code>[ ]</code> csupa-NA sorokat ad vissza, a <code>subset()</code> nem. Hiányos oszlopra szűrve inkább a <code>subset()</code>-et használd.</div></section><section id="merge"><h2>8. Táblák összekapcsolása (merge)</h2><p class="kw">Kulcsszavak: merge, join, összekapcsolás, összefésülés, kulcs, by, all.x, left join, VLOOKUP, FKERES</p><p>Ugyanaz, mint az Excel FKERES: két táblát a közös kulcsoszlopok (pl. ország + év) alapján rak egymás mellé.</p><div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># gdp tábla: orszag, ev, gdp   |   nep tábla: orszag, ev, nepesseg</span>
+adat &lt;- merge(gdp, nep, by = c(<span class="s">&quot;orszag&quot;</span>, <span class="s">&quot;ev&quot;</span>))                 <span class="c"># csak ami mindkettőben megvan</span>
+adat &lt;- merge(gdp, nep, by = c(<span class="s">&quot;orszag&quot;</span>, <span class="s">&quot;ev&quot;</span>), all.x = TRUE)   <span class="c"># gdp minden sora marad, hiány -&gt; NA</span>
+adat &lt;- merge(gdp, nep, by.x = c(<span class="s">&quot;country&quot;</span>, <span class="s">&quot;year&quot;</span>), by.y = c(<span class="s">&quot;orszag&quot;</span>, <span class="s">&quot;ev&quot;</span>))  <span class="c"># eltérő kulcsnevek</span></code></pre></div><div class="note">Utána nézd meg a <code>nrow(adat)</code>-ot: ha több sor lett, mint előtte, valamelyik táblában ismétlődik a kulcs.</div></section><section id="hianyzo"><h2>9. Hiányzó adatok (NA) és interpoláció</h2><p class="kw">Kulcsszavak: NA, hiányzó, missing, is.na, na.omit, complete.cases, pótlás, imputálás, interpoláció, na.approx, na.locf, na.spline, rule, csoportonként, panel</p><div class="cb"><button class="cp">másolás</button><pre><code>colSums(is.na(adat))                  <span class="c"># oszloponként hány NA</span>
+adat[!complete.cases(adat), ]         <span class="c"># mely sorokban van NA</span>
+adat2 &lt;- na.omit(adat)                <span class="c"># minden sor törlése, ahol BÁRMELY oszlopban NA van</span>
+adat2 &lt;- adat[!is.na(adat$gdp), ]     <span class="c"># csak ahol a gdp hiányzik</span>
+
+<span class="c"># keresztmetszet: pótlás átlaggal</span>
+adat$gdp[is.na(adat$gdp)] &lt;- mean(adat$gdp, na.rm = TRUE)</code></pre></div><p>Idősornál inkább interpolálunk. Ilyenkor a két szomszédos ismert érték közé egyenest húzunk (<code>zoo</code>):</p><div class="cb"><button class="cp">másolás</button><pre><code>adat$gdp &lt;- na.approx(adat$gdp, na.rm = FALSE)   <span class="c"># lineáris; az elején/végén lévő NA marad NA</span>
+adat$gdp &lt;- na.approx(adat$gdp, rule = 2)        <span class="c"># a széleket is kitölti a legközelebbi értékkel</span>
+adat$gdp &lt;- na.spline(adat$gdp, na.rm = FALSE)   <span class="c"># simább (köbös spline)</span>
+adat$gdp &lt;- na.locf(adat$gdp, na.rm = FALSE)     <span class="c"># utolsó ismert érték továbbvitele</span></code></pre></div><p><b>Panelnél országonként külön</b> kell interpolálni, különben az R a CZ utolsó és a HU első éve között is interpolál. A <code>|&gt;</code> jel jelentése: „az eredményt add tovább a következő lépésnek”.</p><div class="cb"><button class="cp">másolás</button><pre><code>adat &lt;- adat[order(adat$orszag, adat$ev), ]          <span class="c"># előbb időrendbe!</span>
+adat &lt;- adat |&gt;
+  group_by(orszag) |&gt;                                <span class="c"># minden ország külön</span>
+  mutate(gdp = na.approx(gdp, x = ev, na.rm = FALSE)) |&gt;   <span class="c"># x = ev: kihagyott éveket is jól kezeli</span>
+  ungroup()</code></pre></div></section><section id="long-wide"><h2>10. Hosszú (long) és széles (wide / „short”) formátum</h2><p class="kw">Kulcsszavak: long, wide, short, széles, hosszú, pivot_longer, pivot_wider, reshape, átforgatás, évek oszlopokban, Eurostat, KSH, tidy</p><p><b>Hosszú (long)</b>: egy sor = egy megfigyelés (ország × év), minden változó külön oszlop. Az <code>lm</code>, a <code>plm</code> és a <code>ggplot</code> ezt várja. <b>Széles (wide)</b>: az évek vagy az országok oszlopokban vannak, ilyen a legtöbb KSH- és Eurostat-letöltés.</p><div class="duo">
+<div><div class="cap">széles</div><table><tr><th>orszag</th><th>2019</th><th>2020</th></tr>
+<tr><td>HU</td><td>146</td><td>138</td></tr><tr><td>CZ</td><td>225</td><td>215</td></tr></table></div>
+<div><div class="cap">hosszú</div><table><tr><th>orszag</th><th>ev</th><th>gdp</th></tr>
+<tr><td>HU</td><td>2019</td><td>146</td></tr><tr><td>HU</td><td>2020</td><td>138</td></tr>
+<tr><td>CZ</td><td>2019</td><td>225</td></tr><tr><td>CZ</td><td>2020</td><td>215</td></tr></table></div></div><div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># A) évek oszlopokban -&gt; hosszú:  orszag | 2019 | 2020   -&gt;   orszag | ev | gdp</span>
+hosszu &lt;- pivot_longer(szeles,
+                       cols = -orszag,       <span class="c"># minden oszlop, KIVÉVE az orszag</span>
+                       names_to = <span class="s">&quot;ev&quot;</span>,      <span class="c"># az oszlopnevekből lesz az ev</span>
+                       values_to = <span class="s">&quot;gdp&quot;</span>)    <span class="c"># a cellákból a gdp</span>
+hosszu$ev &lt;- as.numeric(hosszu$ev)           <span class="c"># az oszlopnév szöveg volt</span>
+<span class="c"># ha read.csv &quot;X2019&quot;-et csinált: pivot_longer(..., names_prefix = &quot;X&quot;)</span>
+
+<span class="c"># B) változók sorokban -&gt; oszlopokba:  orszag | ev | mutato | ertek  -&gt;  orszag | ev | gdp | nepesseg</span>
+adat &lt;- pivot_wider(hosszu2,
+                    names_from = mutato,     <span class="c"># ebből lesznek az új oszlopnevek</span>
+                    values_from = ertek)
+
+<span class="c"># C) vissza szélesbe: országok oszlopokban (cor(), idősoros modellek, VAR)</span>
+szeles2 &lt;- pivot_wider(adat[, c(<span class="s">&quot;orszag&quot;</span>, <span class="s">&quot;ev&quot;</span>, <span class="s">&quot;gdp&quot;</span>)],
+                       names_from = orszag, values_from = gdp)</code></pre></div><p>Eurostat-típusú tábla (<code>orszag | mutato | 2019 | 2020 …</code>): előbb A (<code>cols = -c(orszag, mutato)</code>, <code>values_to = "ertek"</code>), aztán B.</p><div class="note">A <code>pivot_wider</code> minden <i>nem említett</i> oszlopot azonosítónak tekint. Egy fölösleges oszlop (pl. megjegyzés) szétszedi a sorokat, ezért előbb válaszd ki a kellő oszlopokat (mint a C-ben). A <i>Values are not uniquely identified</i> hiba ismétlődő sort jelent: <code>duplicated()</code>.</div></section><section id="modell"><h2>11. Modell input: lm, faktorok, késleltetés, panel, idősor</h2><p class="kw">Kulcsszavak: lm, modell, regresszió, formula, factor, dummy, fix hatás, LSDV, I(), log, lag, késleltetés, differencia, növekedési ütem, plm, panel, index, ts, idősor, nobs</p><p>Hosszú adat kell: egy sor egy megfigyelés, a képletben szereplő minden név egy oszlop. A faktorból automatikusan dummyk lesznek.</p><div class="cb"><button class="cp">másolás</button><pre><code>m1 &lt;- lm(gdp_fo ~ beruhazas + munkanelk, data = adat)           <span class="c"># alap OLS</span>
+summary(m1)
+m2 &lt;- lm(gdp_fo ~ beruhazas + orszag, data = adat)              <span class="c"># faktor -&gt; dummyk</span>
+m3 &lt;- lm(gdp_fo ~ beruhazas + factor(orszag) + factor(ev), data = adat)  <span class="c"># ország- és év-hatás (LSDV)</span>
+m4 &lt;- lm(gdp_fo ~ beruhazas, data = subset(adat, ev &gt;= 2015))   <span class="c"># részmintán</span>
+m5 &lt;- lm(log(gdp_fo) ~ log(beruhazas) + I(munkanelk^2), data = adat)    <span class="c"># I(): valódi hatványozás</span>
+nobs(m1)   <span class="c"># hány sort használt: az NA-s sorokat az lm csendben kihagyja!</span></code></pre></div><p>Késleltetés és differencia panelben (országon belül, időrendben):</p><div class="cb"><button class="cp">másolás</button><pre><code>adat &lt;- adat[order(adat$orszag, adat$ev), ]
+adat &lt;- adat |&gt;
+  group_by(orszag) |&gt;
+  mutate(gdp_fo_l1 = dplyr::lag(gdp_fo),                      <span class="c"># előző évi érték</span>
+         dlog_gdp  = log(gdp_fo) - dplyr::lag(log(gdp_fo))) |&gt;  <span class="c"># növekedési ütem (log-differencia)</span>
+  ungroup()
+m6 &lt;- lm(dlog_gdp ~ gdp_fo_l1 + beruhazas, data = adat)</code></pre></div><div class="note">Csak <code>dplyr::lag</code>! A sima <code>lag()</code> a betöltési sorrendtől függően lehet az alap R-es (sima vektoron nem tol el semmit, és hibát sem jelez) vagy a <code>plm</code>-es változat is.</div><p>Panelmodell (<code>plm</code>) és egyetlen idősor (<code>ts</code>):</p><div class="cb"><button class="cp">másolás</button><pre><code>library(plm)
+fe &lt;- plm(gdp_fo ~ beruhazas, data = as.data.frame(adat),
+          index = c(<span class="s">&quot;orszag&quot;</span>, <span class="s">&quot;ev&quot;</span>), model = <span class="s">&quot;within&quot;</span>)   <span class="c"># index: egység, idő</span>
+summary(fe)
+
+hu &lt;- subset(adat, orszag == <span class="s">&quot;HU&quot;</span>)
+y  &lt;- ts(hu$gdp_fo, start = 2010, frequency = 1)   <span class="c"># 1 = éves, 4 = negyedéves, 12 = havi</span>
+y  &lt;- ts(hu$gdp_fo, start = c(2010, 1), frequency = 4)   <span class="c"># negyedéves: (év, negyedév)</span>
+plot(y)</code></pre></div></section><section id="mentes"><h2>12. Mentés</h2><p class="kw">Kulcsszavak: mentés, export, write.csv, write.csv2, write_xlsx, saveRDS, rds</p><div class="cb"><button class="cp">másolás</button><pre><code>write.csv(adat, <span class="s">&quot;adat_tiszta.csv&quot;</span>, row.names = FALSE)    <span class="c"># angol CSV</span>
+write.csv2(adat, <span class="s">&quot;adat_tiszta.csv&quot;</span>, row.names = FALSE)   <span class="c"># magyar Excelnek (; és tizedesvessző)</span>
+write_xlsx(adat, <span class="s">&quot;adat_tiszta.xlsx&quot;</span>)                     <span class="c"># Excel (writexl)</span>
+saveRDS(adat, <span class="s">&quot;adat_tiszta.rds&quot;</span>)                         <span class="c"># R-be visszaolvasáshoz a legjobb</span></code></pre></div></section><section id="hibak"><h2>13. Gyakori hibaüzenetek</h2><p class="kw">Kulcsszavak: hiba, error, warning, cannot open file, could not find function, object not found, non-numeric argument, replacement has, not uniquely identified, contrasts, droplevels</p><table>
+<tr><th>Üzenet</th><th>Ok → megoldás</th></tr>
+<tr><td><code>cannot open file … No such file</code></td><td>rossz munkakönyvtár vagy fájlnév → <code>getwd()</code>, <code>list.files()</code></td></tr>
+<tr><td><code>there is no package called …</code></td><td>nincs telepítve → <code>install.packages("…")</code></td></tr>
+<tr><td><code>could not find function …</code></td><td>nincs betöltve → <code>library(…)</code></td></tr>
+<tr><td><code>object 'gdp' not found</code></td><td>elírt oszlopnév, vagy hiányzik az <code>adat$</code> / <code>data = adat</code> → <code>names(adat)</code></td></tr>
+<tr><td><code>non-numeric argument to binary operator</code></td><td>szöveg típusú oszlop → <code>as.numeric</code> (6. pont)</td></tr>
+<tr><td><code>NAs introduced by coercion</code></td><td>nem szám cellák (pl. "..", "1 234,5") → 6. pont</td></tr>
+<tr><td><code>replacement has 12 rows, data has 14</code></td><td><code>na.approx</code> levágta a szélső NA-kat → <code>na.rm = FALSE</code></td></tr>
+<tr><td><code>Values … are not uniquely identified</code></td><td><code>pivot_wider</code>: ismétlődő sor → <code>duplicated()</code></td></tr>
+<tr><td><code>contrasts can be applied only to factors with 2 or more levels</code></td><td>szűrés után egyszintű faktor maradt → <code>adat &lt;- droplevels(adat)</code>, vagy hagyd ki a változót</td></tr>
+</table></section>
+<footer>Forrás: R_sablonok_v2 – 00_beolvasas_adatkezeles.R és az órai kódok. Folytatás: <b>R alapok 2 – Leíró statisztika</b>.</footer></main></div><script>
+document.querySelectorAll('.cp').forEach(function(b){
+  b.addEventListener('click',function(){
+    var t=b.parentElement.querySelector('code').innerText;
+    navigator.clipboard.writeText(t).then(function(){b.textContent='másolva';setTimeout(function(){b.textContent='másolás'},1200)});
+  });
+});
+</script></body></html>
