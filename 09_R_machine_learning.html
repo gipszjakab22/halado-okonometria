@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R alapok 9 – Machine learning: random forest, XGBoost, változóhatás</title><style>
+:root{--acc:#2f5d8a;--bg:#fff;--fg:#1d2329;--mut:#66707a;--code:#f5f7f9;--line:#e3e7eb}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:12px}
+body{margin:0;font:15px/1.55 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--fg);background:var(--bg)}
+.wrap{display:flex;max-width:1180px;margin:0 auto}
+nav{position:sticky;top:0;align-self:flex-start;width:250px;flex:none;height:100vh;overflow:auto;padding:28px 18px 28px 22px;border-right:1px solid var(--line);font-size:13.5px}
+nav b{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}
+nav a{display:block;color:var(--fg);text-decoration:none;padding:3px 0}
+nav a:hover{color:var(--acc)}
+main{flex:1;min-width:0;padding:28px 40px 80px;max-width:900px}
+h1{font-size:25px;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 22px}
+h2{font-size:19px;margin:38px 0 4px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:15px;margin:18px 0 4px}
+.kw{font-size:12.5px;color:var(--mut);margin:0 0 10px}
+p{margin:8px 0}
+code{font-family:"JetBrains Mono",Consolas,"Courier New",monospace;font-size:13px}
+p code,li code,td code{background:var(--code);padding:1px 4px;border-radius:3px}
+.cb{position:relative;margin:10px 0 14px}
+pre{background:var(--code);border-left:3px solid var(--acc);padding:12px 14px;margin:0;overflow-x:auto;line-height:1.45}
+.cp{position:absolute;top:6px;right:6px;font-size:11.5px;border:1px solid var(--line);background:#fff;color:var(--mut);border-radius:4px;padding:2px 7px;cursor:pointer;opacity:.75}
+.cp:hover{opacity:1;color:var(--acc)}
+.c{color:#6b7480;font-style:italic}
+.s{color:#2c7a3f}
+.note{background:#fff8e6;border-left:3px solid #d9a400;padding:8px 12px;margin:10px 0;font-size:14px}
+.rule{background:#eef4fa;border-left:3px solid var(--acc);padding:8px 12px;margin:10px 0;font-size:14px}
+table{border-collapse:collapse;font-size:13.5px;margin:8px 0}
+td,th{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+.duo{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.duo div{font-size:13px}
+.duo .cap{font-weight:600;margin-bottom:2px}
+footer{margin-top:50px;color:var(--mut);font-size:12.5px}
+@media (max-width:900px){.wrap{display:block}nav{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px}}
+@media print{nav,.cp{display:none}main{max-width:none}}
+</style></head>
+<body><div class="wrap"><nav><b>Tartalom</b><a href="#csomagok">1. Csomagok</a><a href="#adat-meroszam">2. Adat, felosztás és mérőszámok</a><a href="#random-forest">3. Random forest</a><a href="#xgboost">4. XGBoost (gradient boosting)</a><a href="#valtozohatas">5. Változóhatás fekete doboz modellben: PDP, ICE, ALE, SHAP</a></nav>
+<main><h1>R alapok 9 – Machine learning: random forest, XGBoost, változóhatás</h1>
+<p class="sub">Kiegészítés az 1–8. fájlhoz, általános sablonváltozókkal. Példaadat: html_09_a.csv (fiktív).</p>
+<section id="csomagok"><h2>1. Csomagok</h2><p class="kw">Kulcsszavak: install.packages, ranger, xgboost, iml, shapviz, pROC</p><div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># EGYSZER (gépenként)</span>
+install.packages(&quot;ranger&quot;)   # ranger(): random forest
+install.packages(&quot;xgboost&quot;)  # xgb.train(): gradient boosting
+install.packages(&quot;iml&quot;)      # PDP, ICE, ALE
+install.packages(&quot;shapviz&quot;)  # SHAP-ábrák XGBoosthoz
+install.packages(&quot;pROC&quot;)     # roc(), auc() a mérőszámokhoz
+<span class="c"># A csomagokat :: előtaggal hívjuk, nem kell library()</span></code></pre></div><div class="note">Előzmény: validáció és kalibráció a 8. fájl 9–10. fejezetében, penalizált regresszió a 11. fejezetben. Itt a két fa-alapú modell és a változók modellbeli hatásának becslése következik.</div></section><section id="adat-meroszam"><h2>2. Adat, felosztás és mérőszámok</h2><p class="kw">Kulcsszavak: KITÖLTENDŐ, read.csv, tanító teszt felosztás, szivárgás, AUC, Brier, logloss, accuracy, szenzitivitás, specificitás, PPV, confusion matrix</p>
+<p><b>Mérőszámok bináris kimenetre</b> (teszthalmazon, nem tanítómintán):
+AUC (rangsorolás), Brier és logloss (valószínűség pontossága; kisebb a jobb),
+adott küszöbnél accuracy, szenzitivitás, specificitás, PPV (8. fájl 3. fejezet).
+A küszöböt nem a teszthalmazon választjuk, és kiegyensúlyozatlan kimenetnél az
+accuracy önmagában félrevezető. Folytonos kimenetnél RMSE, MAE és R².</p>
+<div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># ===== KITÖLTENDŐ: csak ezt a blokkot kell a saját adatra átírni =====</span>
+adat &lt;- read.csv(&quot;html_09_a.csv&quot;)   # fiktív mintaadat (ugyanaz, mint a 08-ashoz)
+<span class="c"># d        : bináris kimenet (0/1)</span>
+<span class="c"># kezelt   : kezelés / expozíció (0/1)</span>
+<span class="c"># nem      : kétértékű csoportváltozó</span>
+<span class="c"># kor, x1  : folytonos magyarázó változók</span>
+<span class="c"># kategoria: több szintű kategória</span>
+<span class="c"># ====================================================================</span>
+
+adat$nem &lt;- factor(adat$nem)
+adat$kategoria &lt;- factor(adat$kategoria)
+
+<span class="c"># Csak a prediktorok: id, ido, esemeny nem kerülhet be (szivárgás / nem prediktor)</span>
+prediktorok &lt;- c(&quot;kezelt&quot;, &quot;nem&quot;, &quot;kor&quot;, &quot;x1&quot;, &quot;kategoria&quot;)
+adat_rf &lt;- adat[, c(&quot;d&quot;, prediktorok)]
+adat_rf$d &lt;- factor(adat_rf$d)   # osztályozás: faktor kimenet kell
+
+<span class="c"># Egy közös tanító/teszt felosztás minden modellre</span>
+set.seed(1)
+idx &lt;- sample(nrow(adat_rf), size = 0.7 * nrow(adat_rf))
+train &lt;- adat_rf[idx, ]
+test  &lt;- adat_rf[-idx, ]
+
+<span class="c"># Értékelő függvény: ugyanaz a mérőszám-készlet minden modellre</span>
+ertekeles &lt;- function(valos, prob, kuszob = 0.5) {
+  pred &lt;- as.integer(prob &gt;= kuszob)
+  tp &lt;- sum(pred == 1 &amp; valos == 1); fp &lt;- sum(pred == 1 &amp; valos == 0)
+  fn &lt;- sum(pred == 0 &amp; valos == 1); tn &lt;- sum(pred == 0 &amp; valos == 0)
+  eps &lt;- 1e-15; prob &lt;- pmin(pmax(prob, eps), 1 - eps)
+  c(AUC = as.numeric(pROC::auc(pROC::roc(valos, prob, quiet = TRUE))),
+    Brier = mean((prob - valos)^2),
+    logloss = -mean(valos * log(prob) + (1 - valos) * log(1 - prob)),
+    accuracy = (tp + tn) / length(valos),
+    szenzitivitas = tp / (tp + fn),
+    specificitas = tn / (tn + fp),
+    PPV = ifelse(tp + fp &gt; 0, tp / (tp + fp), NA))
+}</code></pre></div><div class="rule">Szabály: a hangolás (hiperparaméter, küszöb) soha nem a teszthalmazon történik — OOB, keresztvalidáció vagy külön validációs halmaz kell hozzá, különben a mérőszám optimista (8. fájl 9. fejezet).</div></section><section id="random-forest"><h2>3. Random forest</h2><p class="kw">Kulcsszavak: random forest, ranger, bagging, mtry, num.trees, OOB hiba, variable importance, permutációs fontosság, AUC, Brier, logloss, confusion matrix</p>
+<p>Sok döntési fa átlagolása: minden fa bootstrap-mintán nő, és minden vágásnál csak
+a változók véletlen részhalmaza (<code>mtry</code>) közül választhat — ettől a fák
+kevésbé korrelálnak, és az átlag stabilabb. Nemlineáris hatást és interakciót
+automatikusan megtalál, együttható és p-érték viszont nincs: előrejelzésre való,
+nem hatásbecslésre. A kimaradt (out-of-bag, OOB) megfigyeléseken belső hibabecslés
+kapható külön teszthalmaz nélkül is.</p>
+<div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># mtry hangolása OOB-hibával (valószínűség-erdőnél Brier-jellegű)</span>
+set.seed(1)
+oob &lt;- sapply(1:length(prediktorok), function(m)
+  ranger::ranger(d ~ ., data = train, num.trees = 1000, mtry = m,
+                 probability = TRUE, seed = 1)$prediction.error)
+oob
+best_mtry &lt;- which.min(oob)
+
+fit_rf &lt;- ranger::ranger(d ~ ., data = train, num.trees = 1000,
+                         mtry = best_mtry, probability = TRUE,
+                         importance = &quot;permutation&quot;, seed = 1)
+fit_rf$prediction.error   # OOB-hiba
+
+prob_rf &lt;- predict(fit_rf, data = test)$predictions[, 2]  # P(d = 1)
+ertekeles(as.integer(test$d) - 1, prob_rf)
+table(valos = test$d, predikalt = as.integer(prob_rf &gt;= 0.5))
+
+<span class="c"># Változófontosság: permutációnál mennyit romlik az OOB-hiba</span>
+sort(fit_rf$variable.importance, decreasing = TRUE)
+barplot(sort(fit_rf$variable.importance, decreasing = TRUE))</code></pre></div><div class="note">A fontosság nem hatás és nem ok: korrelált változók megosztják, kategóriák szintszáma torzíthatja. A predikált valószínűségek kalibrációja külön ellenőrizendő (8. fájl 10. fejezet). Folytonos kimenetnél ugyanez <code>ranger(y ~ ., data = ...)</code> formában fut, mérőszám az RMSE, MAE és R². A hangolást (mtry) a teszthalmaz érintése nélkül, OOB-on vagy keresztvalidációval végezd.</div></section><section id="xgboost"><h2>4. XGBoost (gradient boosting)</h2><p class="kw">Kulcsszavak: xgboost, xgb.DMatrix, xgb.cv, early stopping, eta, max_depth, subsample, colsample_bytree, logloss, AUC, xgb.importance</p>
+<p>A boosting egymás után épít sekély fákat: minden új fa az előzőek hibáját javítja,
+kis lépésekben (<code>eta</code> tanulási ráta). Általában pontosabb a random forestnél,
+de érzékenyebb a hiperparaméterekre: <code>eta</code>, <code>max_depth</code>,
+<code>subsample</code>, <code>colsample_bytree</code>, <code>min_child_weight</code>
+és a fák száma (<code>nrounds</code>). A fák számát keresztvalidációs early stopping
+választja; a többi paramétert is CV-vel hangoljuk, soha nem a teszthalmazon.
+Kategóriát dummy-zni kell, a hiányzó értéket natívan kezeli.</p>
+<div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># Ugyanaz a felosztás és mérőszám, mint a random forestnél (3. fejezet)</span>
+X &lt;- model.matrix(~ kezelt + nem + kor + x1 + kategoria, data = adat)[, -1]
+y_d &lt;- adat$d
+<span class="c"># idx: ugyanaz a tanító/teszt felosztás, mint a 2. fejezetben</span>
+dtrain &lt;- xgboost::xgb.DMatrix(data = X[idx, ], label = y_d[idx])
+dtest  &lt;- xgboost::xgb.DMatrix(data = X[-idx, ], label = y_d[-idx])
+
+params &lt;- list(objective = &quot;binary:logistic&quot;,  # valószínűséget ad
+               eval_metric = &quot;logloss&quot;,        # hangolási mérőszám
+               eta = 0.05, max_depth = 3,
+               subsample = 0.8, colsample_bytree = 0.8,
+               min_child_weight = 1)
+
+<span class="c"># Fák száma 5-fold CV + early stopping alapján</span>
+set.seed(1)
+cv &lt;- xgboost::xgb.cv(params = params, data = dtrain, nrounds = 500,
+                      nfold = 5, early_stopping_rounds = 30, verbose = 0)
+cv$best_iteration
+
+fit_xgb &lt;- xgboost::xgb.train(params = params, data = dtrain,
+                              nrounds = cv$best_iteration, verbose = 0)
+prob_xgb &lt;- predict(fit_xgb, newdata = dtest)
+ertekeles(y_d[-idx], prob_xgb)
+table(valos = y_d[-idx], predikalt = as.integer(prob_xgb &gt;= 0.5))
+
+<span class="c"># Összevetés ugyanazon a teszthalmazon (prob_rf a 3. fejezetből)</span>
+round(rbind(random_forest = ertekeles(y_d[-idx], prob_rf),
+            xgboost = ertekeles(y_d[-idx], prob_xgb)), 3)
+
+<span class="c"># Változófontosság: Gain = a vágások összesített hibacsökkenése</span>
+imp &lt;- xgboost::xgb.importance(model = fit_xgb)
+imp
+xgboost::xgb.plot.importance(imp)</code></pre></div><div class="note">Kisebb <code>eta</code> több fát igényel, de rendszerint jobb; <code>max_depth</code> 2–6 a szokásos tartomány. Folytonos kimenetnél <code>objective = "reg:squarederror"</code>, <code>eval_metric = "rmse"</code>, mérőszám RMSE/MAE/R². A fontosság itt sem oksági hatás. Ha a hangolás és az értékelés ugyanazon az adaton történik, a mérőszám optimista — beágyazott (nested) keresztvalidáció vagy külön teszthalmaz kell, ahogy fent is.</div></section><section id="valtozohatas"><h2>5. Változóhatás fekete doboz modellben: PDP, ICE, ALE, SHAP</h2><p class="kw">Kulcsszavak: partial dependence, PDP, ICE, ALE, SHAP, shapviz, iml, FeatureEffect, permutációs fontosság, modellértelmezés</p>
+<p>A random forest és az XGBoost nem ad együtthatót, de a változók modellbeli
+hatása becsülhető. Négy eszköz, négy különböző kérdésre:</p>
+<table>
+<tr><th>Eszköz</th><th>Mit mutat</th><th>Korlát</th></tr>
+<tr><td>Permutációs fontosság</td><td>melyik változó számít a predikcióban (3. fejezet)</td><td>irányt és alakot nem ad</td></tr>
+<tr><td>PDP (partial dependence)</td><td>egy változó átlagos hatása a predikcióra, görbeként</td><td>korrelált változóknál nem létező kombinációkra is átlagol</td></tr>
+<tr><td>ICE</td><td>ugyanez egyénenként: heterogén-e a hatás, van-e interakció</td><td>sok görbe, zsúfolt lehet</td></tr>
+<tr><td>ALE</td><td>helyi hatás a feltételes eloszláson belül</td><td>korrelált változóknál megbízhatóbb, mint a PDP</td></tr>
+<tr><td>SHAP</td><td>minden megfigyelés predikciójának felbontása változó-hozzájárulásokra</td><td>a háttéradattól függ; nem oksági hatás</td></tr>
+</table>
+<p>Mind a négy a <b>modell</b> viselkedését írja le, nem a valóság oksági hatását:
+confoundingot nem szüntet meg, a 8. fájl 4. fejezetének figyelmeztetései itt is érvényesek.</p>
+<div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># PDP / ICE / ALE a random forestre (iml csomag)</span>
+<span class="c"># A predikciós függvényt meg kell adni: valószínűséget kérünk vissza</span>
+pred_rf &lt;- iml::Predictor$new(
+  fit_rf, data = test[, prediktorok],
+  predict.function = function(model, newdata)
+    predict(model, data = newdata)$predictions[, 2]
+)
+
+<span class="c"># PDP: a kor átlagos hatása a predikált valószínűségre</span>
+pdp_kor &lt;- iml::FeatureEffect$new(pred_rf, feature = &quot;kor&quot;, method = &quot;pdp&quot;)
+plot(pdp_kor)
+
+<span class="c"># ALE: ugyanez korrelált változókra robusztusabban</span>
+ale_kor &lt;- iml::FeatureEffect$new(pred_rf, feature = &quot;kor&quot;, method = &quot;ale&quot;)
+plot(ale_kor)
+
+<span class="c"># ICE: egyéni görbék (centered = közös kezdőpont, alak összevethető)</span>
+ice_kor &lt;- iml::FeatureEffect$new(pred_rf, feature = &quot;kor&quot;, method = &quot;ice+centered&quot;)
+plot(ice_kor)
+
+<span class="c"># Kategória hatása PDP-vel</span>
+plot(iml::FeatureEffect$new(pred_rf, feature = &quot;kategoria&quot;, method = &quot;pdp&quot;))
+
+<span class="c"># SHAP az XGBoost modellre (shapviz csomag)</span>
+shap &lt;- shapviz::shapviz(fit_xgb, X_pred = X[-idx, ], X = X[-idx, ])
+shapviz::sv_importance(shap)                    # átlagos |SHAP| változónként
+shapviz::sv_dependence(shap, v = &quot;kor&quot;)         # a kor hozzájárulása érték szerint
+shapviz::sv_waterfall(shap, row_id = 1)         # egy megfigyelés felbontása</code></pre></div><div class="note">Értelmezés: a PDP/ALE görbe alakja a hatás formája (lineáris, telítődő, küszöb), az ICE-görbék széttartása interakcióra utal, a SHAP-függőségi ábra pedig azt mutatja, mely értékeknél tolja fel vagy le a változó az egyes predikciókat. Erősen korrelált változóknál az ALE-t és a SHAP-ot részesítsd előnyben a PDP-vel szemben, és a fontosságot mindig a mérőszámokkal (3. fejezet) együtt nézd.</div></section>
+<footer>Forrás: kiegészítő anyag az R alapok 1–8. fájljaihoz. Példaadat: <b>html_09_a.csv</b> (fiktív).</footer></main></div><script>
+document.querySelectorAll('.cp').forEach(function(b){
+  b.addEventListener('click',function(){
+    var t=b.parentElement.querySelector('code').innerText;
+    navigator.clipboard.writeText(t).then(function(){b.textContent='másolva';setTimeout(function(){b.textContent='másolás'},1200)});
+  });
+});
+</script></body></html>

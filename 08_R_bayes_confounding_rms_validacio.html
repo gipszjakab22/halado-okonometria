@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R alapok 8 – Bayes, confounding, rms, spline, validáció, penalizált regresszió</title><style>
+:root{--acc:#2f5d8a;--bg:#fff;--fg:#1d2329;--mut:#66707a;--code:#f5f7f9;--line:#e3e7eb}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:12px}
+body{margin:0;font:15px/1.55 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--fg);background:var(--bg)}
+.wrap{display:flex;max-width:1180px;margin:0 auto}
+nav{position:sticky;top:0;align-self:flex-start;width:250px;flex:none;height:100vh;overflow:auto;padding:28px 18px 28px 22px;border-right:1px solid var(--line);font-size:13.5px}
+nav b{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}
+nav a{display:block;color:var(--fg);text-decoration:none;padding:3px 0}
+nav a:hover{color:var(--acc)}
+main{flex:1;min-width:0;padding:28px 40px 80px;max-width:900px}
+h1{font-size:25px;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 22px}
+h2{font-size:19px;margin:38px 0 4px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:15px;margin:18px 0 4px}
+.kw{font-size:12.5px;color:var(--mut);margin:0 0 10px}
+p{margin:8px 0}
+code{font-family:"JetBrains Mono",Consolas,"Courier New",monospace;font-size:13px}
+p code,li code,td code{background:var(--code);padding:1px 4px;border-radius:3px}
+.cb{position:relative;margin:10px 0 14px}
+pre{background:var(--code);border-left:3px solid var(--acc);padding:12px 14px;margin:0;overflow-x:auto;line-height:1.45}
+.cp{position:absolute;top:6px;right:6px;font-size:11.5px;border:1px solid var(--line);background:#fff;color:var(--mut);border-radius:4px;padding:2px 7px;cursor:pointer;opacity:.75}
+.cp:hover{opacity:1;color:var(--acc)}
+.c{color:#6b7480;font-style:italic}
+.s{color:#2c7a3f}
+.note{background:#fff8e6;border-left:3px solid #d9a400;padding:8px 12px;margin:10px 0;font-size:14px}
+.rule{background:#eef4fa;border-left:3px solid var(--acc);padding:8px 12px;margin:10px 0;font-size:14px}
+table{border-collapse:collapse;font-size:13.5px;margin:8px 0}
+td,th{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+.duo{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.duo div{font-size:13px}
+.duo .cap{font-weight:600;margin-bottom:2px}
+footer{margin-top:50px;color:var(--mut);font-size:12.5px}
+@media (max-width:900px){.wrap{display:block}nav{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px}}
+@media print{nav,.cp{display:none}main{max-width:none}}
+</style></head>
+<body><div class="wrap"><nav><b>Tartalom</b><a href="#csomagok">1. Csomagok</a><a href="#adat">2. Adat és kiindulás: KITÖLTENDŐ, datadist</a><a href="#bayes">3. Bayes-tétel, prevalencia, diagnosztikai teszt</a><a href="#confounding">4. Confounding és rétegzés</a><a href="#rms">5. rms-munkafolyamat: ols, lrm, együttes tesztek</a><a href="#predict">6. Predict: effektusábrák és interakció</a><a href="#spline">7. Spline: rcs és pol</a><a href="#tulillesztes">8. Túlillesztés, torzítás–variancia, szimuláció</a><a href="#validacio">9. Validáció: keresztvalidáció, bootstrap-optimizmus, validate</a><a href="#kalibracio">10. Kalibráció és diszkrimináció</a><a href="#penalizalt">11. Penalizált regresszió: ridge, lasso, pentrace</a><a href="#tuleles">12. Túlélési kiegészítés: kódolás, KM-érték időpontban, Cox-feltevés</a></nav>
+<main><h1>R alapok 8 – Bayes, confounding, rms, spline, validáció, penalizált regresszió</h1>
+<p class="sub">Kiegészítés az 1–7. fájlhoz, általános sablonváltozókkal, a teszteknél H0 | H1 megadással. Példaadat: html_08_a.csv (fiktív).</p>
+<section id="csomagok"><h2>1. Csomagok</h2><p class="kw">Kulcsszavak: install.packages, library, rms, Hmisc, pROC, survival, caret, bench, glmnet, getHdata</p><div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># EGYSZER (gépenként)</span>
+install.packages(&quot;rms&quot;)      # ols(), lrm(), rcs(), Predict(), validate(), calibrate()
+install.packages(&quot;pROC&quot;)     # roc(), auc()
+install.packages(&quot;survival&quot;) # Surv(), survfit(), coxph(), cox.zph()
+install.packages(&quot;caret&quot;)    # train(): keresztvalidáció
+install.packages(&quot;bench&quot;)    # mark(): futási idő mérése
+install.packages(&quot;glmnet&quot;)   # cv.glmnet(): ridge/lasso (11. fejezet kiegészítése)
+
+<span class="c"># MINDEN MUNKAMENET ELEJÉN</span>
+library(rms)        # a Hmisc-et is betölti maga után
+library(survival)   # Surv(), survfit(), coxph(), cox.zph()
+<span class="c"># a pROC/caret/bench/glmnet csomagot :: előtaggal hívjuk, nem kell library()</span>
+
+<span class="c"># Kész gyakorlóadatok a Hmisc-ből (internet kell hozzá):</span>
+<span class="c"># Hmisc::getHdata(support)   # support, acath, pbc, titanic3, ...</span></code></pre></div><div class="note">Az rms a Frank Harrell-féle Regression Modeling Strategies csomagja: ugyanazt a modellt illeszti, mint az <code>lm()</code>/<code>glm()</code>, de az együttes teszteket, az effektusábrákat, a validációt és a kalibrációt automatizálja.</div></section><section id="adat"><h2>2. Adat és kiindulás: KITÖLTENDŐ, datadist</h2><p class="kw">Kulcsszavak: read.csv, factor, datadist, options(datadist), adjust-to érték, IQR-hatás</p><div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># ===== KITÖLTENDŐ: csak ezt a blokkot kell a saját adatra átírni =====</span>
+adat &lt;- read.csv(&quot;html_08_a.csv&quot;)   # fiktív mintaadat ehhez a fájlhoz
+<span class="c"># y        : folytonos kimenet</span>
+<span class="c"># d        : bináris kimenet (0/1)</span>
+<span class="c"># kezelt   : kezelés / expozíció (0/1)</span>
+<span class="c"># nem      : kétértékű csoportváltozó</span>
+<span class="c"># kor, x1  : folytonos magyarázó változók</span>
+<span class="c"># kategoria: több szintű kategória</span>
+<span class="c"># ido      : követési idő ÉVBEN, esemeny: 0 = cenzúrázott, 1 = esemény</span>
+<span class="c"># ====================================================================</span>
+
+adat$nem &lt;- factor(adat$nem)
+adat$kategoria &lt;- factor(adat$kategoria)
+str(adat)
+summary(adat)
+
+<span class="c"># datadist: rögzíti a modellváltozók eloszlását (medián, kvartilisek, módusz).</span>
+<span class="c"># Az rms summary() és Predict() függvénye ebből tudja, milyen értékre</span>
+<span class="c"># rögzítse a többi változót, és milyen lépésben mérje a hatást.</span>
+dd &lt;- datadist(adat[, c(&quot;y&quot;, &quot;d&quot;, &quot;kezelt&quot;, &quot;nem&quot;, &quot;kor&quot;, &quot;x1&quot;, &quot;kategoria&quot;)])
+options(datadist = &quot;dd&quot;)</code></pre></div><div class="note">A <code>datadist</code>-ot <b>minden</b> rms-illesztés előtt be kell állítani, és ha új változót adsz az adathoz vagy részhalmazra szűrsz, újra kell számolni. Alapból a folytonos változó hatását az interkvartilis tartományon (25. → 75. percentilis) méri, mert a „+1 egység” sok változónál értelmetlen lépés; kategóriánál a referencia a leggyakoribb szint (módusz).</div></section><section id="bayes"><h2>3. Bayes-tétel, prevalencia, diagnosztikai teszt</h2><p class="kw">Kulcsszavak: Bayes-tétel, prevalencia, szenzitivitás, specificitás, PPV, NPV, likelihood ratio, odds, logit, Bayes-faktor</p>
+<p>Jelölés: D+ = beteg, T+ = pozitív teszt. A szenzitivitás és a specificitás a teszt
+tulajdonsága adott küszöbnél; a PPV és az NPV viszont a prevalenciától is függ,
+ezért populációnként más. A szenzitivitás/specificitás sem fizikai állandó:
+függ a küszöbtől és a vizsgált populáció összetételétől.</p>
+<table>
+<tr><th>Mennyiség</th><th>Képlet</th><th>Jelentés</th></tr>
+<tr><td>Szenzitivitás</td><td>P(T+ | D+)</td><td>a betegek közül hányan pozitívak</td></tr>
+<tr><td>Specificitás</td><td>P(T− | D−)</td><td>az egészségesek közül hányan negatívak</td></tr>
+<tr><td>PPV</td><td>P(D+ | T+)</td><td>pozitív teszt mellett mennyi a betegség esélye</td></tr>
+<tr><td>NPV</td><td>P(D− | T−)</td><td>negatív teszt mellett mennyi az egészség esélye</td></tr>
+<tr><td>LR+</td><td>szenz / (1 − spec)</td><td>pozitív teszt hányszorosára növeli az oddsot</td></tr>
+<tr><td>LR−</td><td>(1 − szenz) / spec</td><td>negatív teszt hányszorosára csökkenti az oddsot</td></tr>
+</table>
+<p>Bayes-tétel: <b>P(D+ | T+) = P(T+ | D+) · P(D+) / P(T+)</b>. Egyéni információ
+hiányában a prevalencia a kiinduló (prior, pre-teszt) valószínűség; kockázati
+tényezők ismeretében az egyéni pre-teszt valószínűség ettől eltérhet.
+Odds-formában egyszerűbb: <b>utólagos odds = előzetes odds × LR</b>, ahol
+odds = p / (1 − p), és a logit ennek a logaritmusa — ezért lineáris a logisztikus
+regresszió: az együtthatók log-odds változások, exponenciálva odds-ráták.
+(A probit-link ugyanezt normális eloszlásfüggvénnyel teszi, együtthatói nehezebben
+értelmezhetők, ezért ritkábban használjuk.)</p>
+<div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># Számpélda: ritka betegség, jó teszt</span>
+prev &lt;- 0.001   # prevalencia 0,1%
+szenz &lt;- 0.90
+spec &lt;- 0.99
+
+ppv &lt;- szenz * prev / (szenz * prev + (1 - spec) * (1 - prev))
+ppv                      # kb. 0,083: pozitív teszt mellett is csak 8% a betegség
+npv &lt;- spec * (1 - prev) / (spec * (1 - prev) + (1 - szenz) * prev)
+npv                      # kb. 0,9999
+
+lr_plus  &lt;- szenz / (1 - spec)    # 90
+lr_minusz &lt;- (1 - szenz) / spec   # kb. 0,10
+
+<span class="c"># Odds-forma: ugyanaz az eredmény</span>
+odds_prior &lt;- prev / (1 - prev)
+odds_post &lt;- odds_prior * lr_plus
+odds_post / (1 + odds_post)       # vissza valószínűségre: kb. 0,083
+
+<span class="c"># Logit és inverze</span>
+qlogis(0.083)                     # logit
+plogis(-2.4)                      # inverz logit</code></pre></div><div class="note">Ugyanaz a teszt más prevalenciánál más PPV-t ad (ha a szenzitivitás és specificitás átvihető): szűrésnél a sok hamis pozitív a ritka betegség következménye, nem a teszt hibája.</div>
+<p><b>Bayes-faktor.</b> Két egyszerű (pont-)hipotézisnél a likelihood-arány egyben
+Bayes-faktor is. Összetett modellnél a Bayes-faktor a <i>marginális</i> likelihoodok
+aránya: a paramétereken nem a legjobban illeszkedő értéket vesszük (mint a
+maximum likelihood), hanem a prior szerinti átlagot — integrálunk. Ezért a
+Bayes-faktor bünteti a feleslegesen flexibilis modellt, de a büntetés mértéke
+erősen priorfüggő (diffúz priorral tetszőlegesen a nullmodell felé tolható).
+A frekventista megfelelő a maximalizált likelihoodok aránya, a likelihood-arány teszt.</p>
+</section><section id="confounding"><h2>4. Confounding és rétegzés</h2><p class="kw">Kulcsszavak: confounding, nyers hatás, korrigált hatás, rétegzés, kategorizálás, Simpson-paradoxon, mediátor, collider</p>
+<p>Confounder az a változó, amely a kezeléssel és a kimenettel is összefügg
+(tipikusan közös ok), és nem a kezelés következménye. Ha a kezelt és a kontroll
+csoport ilyen változókban eltér, a nyers összehasonlítás torzít. <b>Rossz kontroll:</b>
+mediátorra (a kezelés és a kimenet közötti láncszemre) vagy colliderre (közös
+következményre) korrigálni nem megszünteti, hanem okozhat torzítást — nem minden
+változó való a modellbe.</p>
+<p><b>H0: a kezelt és a kontroll átlaga egyenlő | H1: eltér</b> (nyers összehasonlítás;
+a <code>t.test</code> alapból Welch-próba, nagy mintán a normalitás kevésbé kritikus).</p>
+<div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># Nyers összehasonlítás</span>
+t.test(y ~ kezelt, data = adat)
+aggregate(y ~ kezelt, data = adat, mean)
+
+<span class="c"># Eltérnek-e a csoportok a háttérváltozókban?</span>
+table(adat$kezelt, adat$nem)
+prop.table(table(adat$kezelt, adat$nem), margin = 1)  # soronkénti arányok
+aggregate(kor ~ kezelt, data = adat, mean)
+aggregate(x1 ~ kezelt, data = adat, mean)
+
+<span class="c"># Rétegzés nem szerint: rétegen belül hasonlítunk össze</span>
+t.test(y ~ kezelt, data = subset(adat, nem == levels(adat$nem)[1]))
+t.test(y ~ kezelt, data = subset(adat, nem == levels(adat$nem)[2]))
+
+<span class="c"># Összevont korrigált becslés: rétegenkénti különbségek, a rétegek</span>
+<span class="c"># teljes mintabeli arányával súlyozva (külön p-értékek önmagukban nem adnak ilyet)</span>
+kul &lt;- tapply(seq_len(nrow(adat)), adat$nem, function(i)
+  mean(adat$y[i][adat$kezelt[i] == 1]) - mean(adat$y[i][adat$kezelt[i] == 0]))
+suly &lt;- prop.table(table(adat$nem))
+sum(kul * suly)
+
+<span class="c"># Folytonos confounder kategorizálása rétegzéshez</span>
+adat$korcut &lt;- cut(adat$kor, breaks = c(-Inf, 50, 60, 70, 80, Inf))
+table(adat$korcut, adat$kezelt)
+aggregate(y ~ korcut + kezelt, data = adat, mean)
+
+<span class="c"># Regressziós korrekció: minden változó egyszerre</span>
+fit_korr &lt;- lm(y ~ kezelt + nem + kor + x1, data = adat)
+summary(fit_korr)
+<span class="c"># H0: a kezelt együtthatója 0 (a többi változó rögzítése mellett) | H1: nem 0</span></code></pre></div><div class="note">A rétegzés kevesebb függvényforma-feltevést használ, mint a regresszió, de nem feltevésmentes: rétegen belül nem maradhat további nem mért confounding, minden rétegben kell kezelt és kontroll (pozitivitás), és az összevonáshoz súlyozás kell. Kategorizálásnál a kategórián belüli eltérés megmarad (reziduális confounding). A nyers és a korrigált becslés eltérésének a confounding csak az egyik lehetséges oka (hatásmódosítás, modellhiba, mediátorra korrigálás is okozhatja); szélsőséges esetben az előjel is megfordul a nyers és a rétegenkénti összevetés között (Simpson-paradoxon). Az együttható csak azonosíthatósági feltételek mellett (nincs nem mért confounding, pozitivitás, helyes függvényforma) értelmezhető oksági hatásként.</div><div class="rule">Szabály: mindig nézd meg a nyers és a korrigált becslést is, és a csoportok háttérváltozók szerinti eltérését — a kettő együtt mutatja meg a confoundingot.</div></section><section id="rms"><h2>5. rms-munkafolyamat: ols, lrm, együttes tesztek</h2><p class="kw">Kulcsszavak: ols, lrm, anova.rms, együttes teszt, chunk teszt, summary.rms, forest plot, IQR-hatás, odds-ráta</p><div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># ols(): lineáris regresszió (mint lm, de rms-outputtal és penalizálhatósággal)</span>
+<span class="c"># lrm(): logisztikus regresszió bináris kimenetre</span>
+<span class="c"># x = TRUE, y = TRUE: a design-mátrix és a kimenet tárolása,</span>
+<span class="c"># a validate() és calibrate() később igényli</span>
+fit &lt;- ols(y ~ kezelt + nem + kor + x1 + kategoria, data = adat, x = TRUE, y = TRUE)
+fit
+anova(fit)
+summary(fit)
+plot(summary(fit))
+
+fit_d &lt;- lrm(d ~ kezelt + nem + kor + x1 + kategoria, data = adat, x = TRUE, y = TRUE)
+fit_d
+anova(fit_d)
+summary(fit_d)
+exp(coef(fit_d)[-1])   # odds-ráták: csak önálló lineáris tagokra, interceptre nem</code></pre></div>
+<p>Az <code>anova()</code> <b>együttes (chunk) teszteket</b> ad: egy változó összes
+tagját egyszerre teszteli. Kategóriánál ez k−1 szabadságfokú próba — a dummy-k
+külön p-értéke a referencia szintjétől függ, az együttes teszt nem.
+<b>H0: a változónak nincs hatása | H1: van hatása.</b> Interakciónál az anova sorai
+külön tesztelik a főhatást, az interakciót és a változó teljes hatását — mindig a
+megfelelő sort olvasd. Ugyanez a logika érvényes spline- és interakciós tagokra is.</p>
+<p>A <code>summary(fit)</code> minden változóra egy hatásbecslést ad: folytonosnál az
+IQR-lépésre (25. → 75. percentilis), kategóriánál a módusz-referenciához képest,
+a többi változót rögzítve. A <code>plot(summary(fit))</code> forest plotján a háromszög
+a pontbecslés, a sávok 90/95/99%-os konfidenciaintervallumok; a hatástalanság vonala
+különbség-skálán 0, odds-ráta skálán 1. Az output R²/sigma (ols), illetve Dxy
+(lrm, lásd 10. fejezet) mutatói a tanítómintán mért illeszkedést mutatják.</p>
+</section><section id="predict"><h2>6. Predict: effektusábrák és interakció</h2><p class="kw">Kulcsszavak: Predict, ggplot.Predict, bplot, interakció, adjust-to, wireframe</p><div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># Egy változó hatása görbeként, a többi változó rögzítve</span>
+plot(Predict(fit, kor))
+ggplot(Predict(fit, kor))
+
+<span class="c"># Két kategória külön görbéje</span>
+plot(Predict(fit, kor, nem))
+
+<span class="c"># Minden változó hatása egy ábrán</span>
+plot(Predict(fit))
+
+<span class="c"># Interakciós modell: a kor hatása nemenként eltérhet</span>
+fit_int &lt;- ols(y ~ kezelt + nem * kor + x1, data = adat, x = TRUE, y = TRUE)
+anova(fit_int)
+summary(fit_int)
+plot(Predict(fit_int, kor, nem))
+
+<span class="c"># Két folytonos változó interakciója: kontúr / wireframe</span>
+fit_2d &lt;- ols(y ~ kor * x1, data = adat, x = TRUE, y = TRUE)
+bplot(Predict(fit_2d, kor, x1), lfun = lattice::wireframe)</code></pre></div><div class="note">A Predict a nem ábrázolt változókat a <code>datadist</code> adjust-to értékére rögzíti (folytonosnál medián, kategóriánál módusz). Additív modellben ez csak a görbe szintjét tolja el; ha a rögzített változó interakcióban áll az ábrázolttal, az alak is változik (logisztikus modellben valószínűség-skálán szintén). Interakciónál a <code>summary()</code> „75:60” típusú sora csak az egyik csoportra igaz — az „Adjust to” oszlop mutatja, mihez rögzítünk; ilyenkor a Predict-ábra a megbízható. A sáv a várható érték pontonkénti 95%-os konfidenciaintervalluma, nem predikciós intervallum; a görbék átfedéséből nem következik szignifikancia. Az adatsűrűségen kívül ne extrapolálj.</div></section><section id="spline"><h2>7. Spline: rcs és pol</h2><p class="kw">Kulcsszavak: rcs, restricted cubic spline, csomópont, szabadságfok, nemlinearitás teszt, pol, poly, TOTAL NONLINEAR</p>
+<p>A spline szakaszonként illesztett köbös polinom: a csomópontokban a görbe, az első
+és a második derivált folytonos, a szélső csomópontokon túl a görbe egyenes
+(restricted / természetes spline) — ezért stabilabb a széleken, mint a globális polinom.
+A csomópontok helyét az eloszlás kvantilisai adják, nem az y alapján választjuk.</p>
+<table>
+<tr><th>Csomópont</th><th>Összes szabadságfok</th><th>Ebből nemlineáris</th></tr>
+<tr><td>3</td><td>2</td><td>1</td></tr>
+<tr><td>4</td><td>3</td><td>2</td></tr>
+<tr><td>5</td><td>4</td><td>3</td></tr>
+</table>
+<p>A csomópontszámot az elemszámhoz/eseményszámhoz igazítsd, és <b>előre</b> rögzítsd:
+a „tesztelem, és ha nem szignifikáns, lineárisra egyszerűsítek” eljárás (pre-test)
+torzítja a későbbi inferenciát, a nem szignifikáns teszt pedig nem bizonyítja a
+linearitást, csak kevés erőt is jelenthet.</p>
+<div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># rcs(kor, 5): 5 csomópont (explicit megadva, nem opciófüggő alapértékre bízva)</span>
+fit_rcs &lt;- ols(y ~ kezelt + nem + rcs(kor, 5) + x1, data = adat, x = TRUE, y = TRUE)
+anova(fit_rcs)
+<span class="c"># A &quot;Nonlinear&quot; sor: H0: a kor hatása lineáris | H1: nemlineáris</span>
+<span class="c"># Több spline-nál a &quot;TOTAL NONLINEAR&quot; sor az összes nemlinearitást teszteli</span>
+plot(Predict(fit_rcs, kor))
+summary(fit_rcs)   # IQR-hatás, a görbe alakját a Predict-ábra mutatja
+
+<span class="c"># Kevesebb csomópont, ha kicsi a minta / kevés az esemény</span>
+fit_rcs3 &lt;- ols(y ~ kezelt + nem + rcs(kor, 3) + x1, data = adat, x = TRUE, y = TRUE)
+
+<span class="c"># pol(kor, 3): közönséges (nem ortogonális) polinom rms-ben;</span>
+<span class="c"># a base R poly() alapból ortogonális, együtthatói másként értelmezendők</span>
+fit_pol &lt;- ols(y ~ kezelt + nem + pol(kor, 3) + x1, data = adat, x = TRUE, y = TRUE)
+anova(fit_pol)</code></pre></div><div class="note">Költségvetés: minden spline és interakció szabadságfokot fogyaszt. <code>rcs(kor, 5) * rcs(x1, 5)</code> interakciója önmagában 4×4 = 16, a főhatásokkal együtt 24 paraméter. Elég elemszámnál folytonos változót spline-nal érdemes indítani, de a szabadságfok-keretet az eseményszám szabja meg.</div></section><section id="tulillesztes"><h2>8. Túlillesztés, torzítás–variancia, szimuláció</h2><p class="kw">Kulcsszavak: túlillesztés, torzítás-variancia, szimuláció, replicate, lm.fit, bench::mark, optimizmus</p>
+<p>Flexibilis modell a tanítómintán egyre jobban illeszkedik, de a zajt is megtanulja:
+új mintán romlik. A tanítómintán mért illeszkedés (R², MSE, AUC) ezért rendszeresen
+optimista irányba torzít (látszólagos teljesítmény). Szimulációban, ahol ismerjük az
+igazságot, ez közvetlenül látszik.</p>
+<div class="cb"><button class="cp">másolás</button><pre><code>set.seed(1)
+n &lt;- 30
+x &lt;- rnorm(n)
+y &lt;- 1 + 2 * x + 3 * x^2 + rnorm(n, sd = 2)   # valódi modell: másodfokú
+sim &lt;- data.frame(x = x, y = y)
+
+fit2  &lt;- lm(y ~ poly(x, 2, raw = TRUE), data = sim)
+fit15 &lt;- lm(y ~ poly(x, 15, raw = TRUE), data = sim)
+summary(fit2)$r.squared
+summary(fit15)$r.squared   # tanítómintán magasabb, mégsem jobb modell
+
+uj &lt;- data.frame(x = seq(-2, 2, length.out = 100))
+plot(sim$x, sim$y)
+lines(uj$x, 1 + 2 * uj$x + 3 * uj$x^2)                    # igazság
+lines(uj$x, predict(fit2, newdata = uj), col = &quot;blue&quot;)
+lines(uj$x, predict(fit15, newdata = uj), col = &quot;red&quot;)    # hullámzik: zajt illeszt
+
+<span class="c"># Ismételt szimuláció: a becsült görbe mintáról mintára ingadozik</span>
+egy &lt;- function() {
+  x &lt;- rnorm(30); y &lt;- 1 + 2 * x + 3 * x^2 + rnorm(30, sd = 2)
+  coef(lm(y ~ poly(x, 2, raw = TRUE)))
+}
+simres &lt;- replicate(2000, egy())
+rowMeans(simres)        # átlagban a valódi együtthatók körül (torzítatlan)
+apply(simres, 1, sd)    # de egy mintán nagy az ingadozás: variancia
+
+<span class="c"># Gyors illesztés szimulációhoz: lm.fit a nyers mátrixon</span>
+X &lt;- cbind(1, x, x^2)
+lm.fit(X, y)$coefficients
+bench::mark(
+  lm(y ~ poly(x, 2, raw = TRUE), data = sim)$coefficients,
+  lm.fit(X, y)$coefficients,
+  check = function(a, b) mean((a - b)^2) &lt; 1e-10  # egyezést ellenőriz, eltérésnél hibát dob
+)</code></pre></div><div class="note">Ebben a szimulációban a valódi modell beágyazott, ezért a becslés torzítatlan és a variancia nő a komplexitással. Általában a túlillesztés optimizmus-torzítást is okoz: a teljesítménybecslések és a kalibrációs meredekség torzulnak (túl szélsőséges predikciók). A nyers magas fokú polinom numerikusan is rosszul feltételezett — a hullámzás egy része numerikus instabilitás.</div></section><section id="validacio"><h2>9. Validáció: keresztvalidáció, bootstrap-optimizmus, validate</h2><p class="kw">Kulcsszavak: hold-out, keresztvalidáció, LOOCV, caret train, bootstrap optimizmus, validate, index corrected, RMSE, belső validáció</p>
+<p>A cél: a modell teljesítménye <b>új</b> mintán, ugyanabból a populációból
+(belső validáció; más populációra, időszakra nem garantál). Három út:
+hold-out (félretett teszthalmaz), keresztvalidáció (K-fold, leave-one-out),
+bootstrap-optimizmus. A keresztvalidáció modellkomplexitás választására is való:
+a CV-hibát a komplexitás függvényében ábrázolva a minimum környéke a jó választás.
+RMSE = sqrt(mean((y − predikált)²)).</p>
+<div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># Magas fokú polinomhoz centrálunk/skálázunk: nyers kor^10 numerikusan tönkremegy</span>
+adat$kor_c &lt;- (adat$kor - 60) / 10
+<span class="c"># Új változó után a datadistot frissíteni kell (lásd 2. fejezet)</span>
+dd &lt;- datadist(adat[, c(&quot;y&quot;, &quot;d&quot;, &quot;kezelt&quot;, &quot;nem&quot;, &quot;kor&quot;, &quot;kor_c&quot;, &quot;x1&quot;, &quot;kategoria&quot;)])
+options(datadist = &quot;dd&quot;)
+
+<span class="c"># Leave-one-out keresztvalidáció caret-tel (lassú: n-szer illeszt)</span>
+set.seed(1)
+fit_cv &lt;- caret::train(y ~ poly(kor_c, 10, raw = TRUE), data = adat,
+                       method = &quot;lm&quot;,
+                       trControl = caret::trainControl(method = &quot;LOOCV&quot;))
+fit_cv$results
+<span class="c"># Figyelem: a caret Rsquared a megfigyelt-predikált korreláció négyzete,</span>
+<span class="c"># nem az 1 - SSE/SST értelemben vett R2. A LOOCV determinisztikus,</span>
+<span class="c"># de becslése nagy varianciájú lehet.</span>
+
+<span class="c"># Bootstrap-optimizmus kézzel (egy minta: zajos becslés, átlagolni kell)</span>
+set.seed(1)
+bs &lt;- adat[sample(nrow(adat), replace = TRUE), ]
+fit_bs &lt;- lm(y ~ poly(kor_c, 10, raw = TRUE), data = bs)
+sse &lt;- function(modell, d) sum((d$y - predict(modell, newdata = d))^2)
+optimizmus &lt;- sse(fit_bs, adat) - sse(fit_bs, bs)  # teszt - tanító
+<span class="c"># A korrigált hiba = látszólagos hiba + optimizmus (hibamutatónál hozzáadunk,</span>
+<span class="c"># R2/AUC típusú, nagyobb = jobb mutatónál levonunk)</span>
+
+<span class="c"># Ugyanez automatikusan, sok bootstrap-mintán átlagolva: validate()</span>
+fit10 &lt;- ols(y ~ kezelt + nem + pol(kor_c, 10) + x1, data = adat, x = TRUE, y = TRUE)
+validate(fit10, B = 200)
+
+fit3 &lt;- ols(y ~ kezelt + nem + pol(kor_c, 3) + x1, data = adat, x = TRUE, y = TRUE)
+validate(fit3, B = 200)</code></pre></div><div class="note">A <code>validate()</code> outputjában az <code>index.orig</code> a látszólagos, az <code>index.corrected</code> az optimizmus-korrigált teljesítmény (R², Dxy, kalibrációs meredekség stb.). A komplexebb modell korrigált mutatója rendszerint rosszabb, mint a látszólagos alapján várnánk. B = 200-nak Monte Carlo-hibája van, ismételhetőséghez <code>set.seed()</code> kell. A validációnak a teljes modellépítést ismételnie kell (változószelekciót, lambda-választást is), különben a korrigált mutató is optimista marad.</div></section><section id="kalibracio"><h2>10. Kalibráció és diszkrimináció</h2><p class="kw">Kulcsszavak: calibrate, kalibrációs görbe, diszkrimináció, Dxy, Somers D, ROC, AUC, Brier</p>
+<p>Két külön kérdés: <b>diszkrimináció</b> — a modell sorba tudja-e rendezni a betegeket
+és az egészségeseket (ROC/AUC, cut-off: 5. fájl 5. fejezet); <b>kalibráció</b> — a
+predikált valószínűség egyezik-e a megfigyelt aránnyal. Jó AUC mellett is lehet rossz
+a kalibráció. Logisztikus MLE-nél a tanítómintán az összesített kalibráció konstrukció
+szerint jó, ezért kell a bootstrap-korrigált görbe.</p>
+<div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># Kalibrációs görbe bootstrap-korrekcióval</span>
+set.seed(1)
+cal &lt;- calibrate(fit_d, B = 200)
+plot(cal)
+<span class="c"># Átló = tökéletes kalibráció; a korrigált görbe eltérése a túlillesztés jele.</span>
+<span class="c"># Az ábra nem formális teszt, bizonytalanságot nem mutat.</span>
+
+<span class="c"># Diszkrimináció: AUC és Somers Dxy kapcsolata</span>
+rocfit &lt;- pROC::roc(adat$d, predict(fit_d, type = &quot;fitted&quot;))  # valószínűség, nem logit
+pROC::auc(rocfit)
+2 * (as.numeric(pROC::auc(rocfit)) - 0.5)
+<span class="c"># = Dxy: -1 és 1 között, 0 = véletlen rangsorolás, 1 = tökéletes</span></code></pre></div><div class="note">A tanítómintán mért AUC látszólagos (optimista). A korrigált érték a 9. fejezet <code>validate(fit_d)</code> Dxy-jéből jön: korrigált AUC = 0,5 + Dxy<sub>korrigált</sub>/2. A Brier-mutató a valószínűség-predikció átlagos négyzetes hibája, egyszerre méri a kalibrációt és a diszkriminációt.</div></section><section id="penalizalt"><h2>11. Penalizált regresszió: ridge, lasso, pentrace</h2><p class="kw">Kulcsszavak: penalizálás, ridge, lasso, pentrace, glmnet, cv.glmnet, lambda, zsugorítás, multikollinearitás</p>
+<p>Penalizálásnál a célfüggvényhez büntetőtag adódik: ridge-nél lambda·sum(béta²),
+lassónál lambda·sum(|béta|) (a pontos skálázás csomagonként eltér, a lambdák nem
+összevethetők). Az együtthatók zsugorodnak, cserébe stabilabb a predikció —
+multikollinearitásnál és sok paraméternél segít, ahol az X'X közel szinguláris.
+Lasso egyes együtthatókat pontosan nullára zsugorít (szelekció), de korrelált
+változók közül instabilan választ. A magyarázókat standardizálni kell, az
+interceptet nem büntetjük.</p>
+<div class="cb"><button class="cp">másolás</button><pre><code><span class="c"># rms: pentrace a korrigált AIC alapján választ büntetést (maximalizáljuk)</span>
+fit &lt;- ols(y ~ kezelt + nem + pol(kor_c, 10) + x1, data = adat, x = TRUE, y = TRUE)
+p &lt;- pentrace(fit, seq(0, 10, by = 0.05))   # széles rács először
+plot(p)
+p$penalty
+<span class="c"># Ha az optimum a rács szélén van, bővítsd a tartományt; finomításhoz szűkíts.</span>
+fit_pen &lt;- update(fit, penalty = p$penalty)
+effective.df(fit_pen)
+
+<span class="c"># A penalizált görbe az eredeti mellé (base ábra: a Predict trellis-ábrájára</span>
+<span class="c"># a lines() nem rajzol)</span>
+pr &lt;- Predict(fit, kor_c)
+pr_pen &lt;- Predict(fit_pen, kor_c)
+plot(pr$kor_c, pr$yhat, type = &quot;l&quot;, xlab = &quot;kor_c&quot;, ylab = &quot;yhat&quot;)
+lines(pr_pen$kor_c, pr_pen$yhat, col = &quot;red&quot;)
+
+set.seed(1)
+validate(fit, B = 200)
+validate(fit_pen, B = 200)
+<span class="c"># Figyelem: ez a validate a pentrace lambda-választását NEM ismétli a</span>
+<span class="c"># bootstrap-körökben, így a korrigált mutató továbbra is kissé optimista.</span>
+
+<span class="c"># Kiegészítés (a forrásban csak az elv szerepel): ridge/lasso glmnet-tel</span>
+X &lt;- model.matrix(~ kezelt + nem + poly(kor_c, 5) + x1 + kategoria, data = adat)[, -1]
+set.seed(1)
+cv_ridge &lt;- glmnet::cv.glmnet(X, adat$y, alpha = 0)  # alpha = 0: ridge
+plot(cv_ridge)
+coef(cv_ridge, s = &quot;lambda.min&quot;)
+cv_lasso &lt;- glmnet::cv.glmnet(X, adat$y, alpha = 1)  # alpha = 1: lasso
+plot(cv_lasso)
+coef(cv_lasso, s = &quot;lambda.min&quot;)  # lambda.1se: takarékosabb, 1 SE-n belüli legnagyobb lambda</code></pre></div><div class="note">A penalizált együtthatók torzítottak (zsugorítottak), a naiv p-értékek és konfidenciaintervallumok nem érvényesek rájuk. Előrejelzésre és stabilizálásra jó eszköz. A pentrace minden tagot zsugorít, a kezelt együtthatóját is, nem csak a polinomot; a glmnet alapból standardizál. A lambda kiválasztása a modellépítés része, validációban azt is ismételni kell (lásd a fenti figyelmeztetést).</div></section><section id="tuleles"><h2>12. Túlélési kiegészítés: kódolás, KM-érték időpontban, Cox-feltevés</h2><p class="kw">Kulcsszavak: Surv, esemeny kódolás, Kaplan-Meier, summary times, lépcsőfüggvény, cenzúrázás, cox.zph, arányos kockázat</p>
+<p>A túlélési elemzés alapjai (Kaplan–Meier, log-rank, Cox) a 7. fájl 6. fejezetében
+vannak; itt csak a gyakorlatban leggyakoribb csapdák. A <code>Surv()</code> 0 =
+cenzúrázott, 1 = esemény kódolást vár. Régi adatbázisokban gyakori az 1/2 kódolás
+(a 0 a hiányzó érték jele volt), azt át kell kódolni, különben a cenzúrázottakat is
+eseménynek veszi — de csak ellenőrzés után, feltételesen, hogy újrafuttatva ne
+vonjon le újra egyet.</p>
+<div class="cb"><button class="cp">másolás</button><pre><code>table(adat$esemeny)   # 0/1 a helyes
+if (all(adat$esemeny %in% c(1, 2))) adat$esemeny &lt;- adat$esemeny - 1
+
+km &lt;- survfit(Surv(ido, esemeny) ~ 1, data = adat)   # ido évben
+plot(km)
+
+<span class="c"># Túlélési valószínűség adott időpontban: S(t) = P(T &gt; t), az érték az</span>
+<span class="c"># időpontban bekövetkezett ugrás UTÁNI; a követési időn túl nincs érték</span>
+summary(km, times = c(1, 2))
+
+<span class="c"># Naiv arány ugyaneerre: a t előtt cenzúrázottakat túlélőnek számolja,</span>
+<span class="c"># ezért felfelé torzít</span>
+1 - sum(adat$esemeny == 1 &amp; adat$ido &lt;= 1) / nrow(adat)
+
+<span class="c"># Arányos kockázat ellenőrzése (Schoenfeld-reziduumok):</span>
+<span class="c"># H0: az együttható időben állandó | H1: az idő transzformáltjával változik</span>
+cox &lt;- coxph(Surv(ido, esemeny) ~ nem + kor, data = adat)
+cox.zph(cox)
+plot(cox.zph(cox))   # béta(t) görbék: vízszintes körül ingadozzanak</code></pre></div><div class="note">A <code>cox.zph()</code> nem minden időbeli változást mutat ki, és a nem-elvetés nem bizonyítja az arányos kockázatot. A summary(km, times=) outputjában az n.risk a kockázati halmaz mérete, a lower/upper a konfidenciaintervallum. Ha a cox.zph elvet, a hazard ráta időben nem állandó, egyetlen számmal nem írható le a hatás. Szebb KM-ábrákhoz a <code>ggsurvfit</code> csomag használható.</div></section>
+<footer>Forrás: kiegészítő anyag az R alapok 1–7. fájljaihoz. Példaadat: <b>html_08_a.csv</b> (fiktív).</footer></main></div><script>
+document.querySelectorAll('.cp').forEach(function(b){
+  b.addEventListener('click',function(){
+    var t=b.parentElement.querySelector('code').innerText;
+    navigator.clipboard.writeText(t).then(function(){b.textContent='másolva';setTimeout(function(){b.textContent='másolás'},1200)});
+  });
+});
+</script></body></html>
